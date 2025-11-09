@@ -38,8 +38,16 @@ def ingest(row: TelemetryIn, db: Session = Depends(get_db)):
     db.add(t); db.commit(); db.refresh(t)
 
     if t.anomaly:
-        txh = record_event(t.plot_id, t.timestamp, t.risk_score)
-        a = Alert(timestamp=t.timestamp, plot_id=t.plot_id, risk_score=t.risk_score, tx_hash=txh)
+        event_meta = record_event(t.plot_id, t.timestamp, t.risk_score) or {}
+        txh = event_meta.get("tx_hash")
+        offchain_hash = event_meta.get("hash")
+        a = Alert(
+            timestamp=t.timestamp,
+            plot_id=t.plot_id,
+            risk_score=t.risk_score,
+            tx_hash=txh,
+            notes=offchain_hash,
+        )
         db.add(a); db.commit()
 
     return t

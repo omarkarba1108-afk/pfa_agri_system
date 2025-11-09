@@ -7,3 +7,9 @@
 git remote add origin https://github.com/omarkarba1108-afk/pfa_starter
 git branch -M main
 git push -u origin main
+
+
+
+.\.venv\Scripts\activate
+streamlit run dashboard/app.py
+python -m uvicorn api.main:app --reload --port 8000

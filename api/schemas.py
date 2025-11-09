@@ -1,12 +1,12 @@
-from pydantic import BaseModel
-from typing import Optional, List
+from pydantic import BaseModel, Field
+from typing import Optional
 
 class TelemetryIn(BaseModel):
     timestamp: str
-    plot_id: str
-    temp_c: float
-    rh_pct: float
-    risk_score: float
+    plot_id: str = Field(..., min_length=1, max_length=64)
+    temp_c: float = Field(..., ge=-40.0, le=80.0)
+    rh_pct: float = Field(..., ge=0.0, le=100.0)
+    risk_score: float = Field(..., ge=0.0, le=1.0)
 
 class TelemetryOut(TelemetryIn):
     id: int
