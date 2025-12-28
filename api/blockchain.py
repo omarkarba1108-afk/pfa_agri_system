@@ -63,26 +63,19 @@ def _risk_to_bps(risk: float) -> int:
     return max(0, min(10000, int(round(risk * 10000))))
 
 
-def record_event(plot_id: str, timestamp: str, risk_score: float) -> Dict[str, Any]:
-    payload_hash = _canonical_hash(plot_id, timestamp, risk_score)
-    unix_ts = _iso_to_unix(timestamp)
-    risk_bps = _risk_to_bps(risk_score)
-
-    missing_config = not (WEB3_RPC_URL and PRIVATE_KEY and CONTRACT_ADDRESS)
-    base_payload = {"hash": payload_hash, "tx_hash": None}
-
-    if missing_config:
+def _submit_record_event(payload_hash: str, plot_id: str, unix_ts: int, risk_bps: int) -> Optional[str]:
+    if not (WEB3_RPC_URL and PRIVATE_KEY and CONTRACT_ADDRESS):
         LOGGER.info(
             "event=record_event.skip reason=missing_config hash=%s plot_id=%s",
             payload_hash,
             plot_id,
         )
-        return base_payload
+        return None
 
     client = get_client()
     if client is None:
         LOGGER.warning("event=record_event.skip reason=client_unavailable hash=%s", payload_hash)
-        return base_payload
+        return None
 
     account = client.eth.account.from_key(PRIVATE_KEY)
     contract = client.eth.contract(address=Web3.to_checksum_address(CONTRACT_ADDRESS), abi=ABI)
@@ -108,7 +101,30 @@ def record_event(plot_id: str, timestamp: str, risk_score: float) -> Dict[str, A
             receipt.get("blockNumber"),
             tx_hash,
         )
-        return {"hash": payload_hash, "tx_hash": tx_hash}
+        return tx_hash
     except Exception as exc:  # pragma: no cover - network side effects
         LOGGER.error("event=record_event.error hash=%s error=%s", payload_hash, exc)
-        return base_payload
+        return None
+
+
+def record_event(plot_id: str, timestamp: str, risk_score: float) -> Dict[str, Any]:
+    payload_hash = _canonical_hash(plot_id, timestamp, risk_score)
+    unix_ts = _iso_to_unix(timestamp)
+    risk_bps = _risk_to_bps(risk_score)
+    tx_hash = _submit_record_event(payload_hash, plot_id, unix_ts, risk_bps)
+    return {"hash": payload_hash, "tx_hash": tx_hash}
+
+
+def record_event_digest(plot_id: str, timestamp: str, risk_score: float, digest_hex: str) -> Optional[str]:
+    """
+    Submit an already-computed digest to Polygon when env is configured.
+    Returns tx hash (str) or None.
+    """
+    try:
+        payload_hash = digest_hex if digest_hex.startswith("0x") else f"0x{digest_hex}"
+        unix_ts = _iso_to_unix(timestamp)
+        risk_bps = _risk_to_bps(risk_score)
+        return _submit_record_event(payload_hash, plot_id, unix_ts, risk_bps)
+    except Exception as exc:  # pragma: no cover - defensive
+        LOGGER.error("event=record_event_digest.error hash=%s error=%s", digest_hex, exc)
+        return None

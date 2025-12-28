@@ -39,11 +39,8 @@ class MQTTIngestor:
         self.api_key: Optional[str] = cfg["api_key"]
         self.dry_run = dry_run
 
-        callback_api = getattr(mqtt, "CallbackAPIVersion", None)
-        if callback_api is not None:
-            self.client = mqtt.Client(callback_api=callback_api.VERSION2)
-        else:
-            self.client = mqtt.Client()
+        # Use default client init to stay compatible across paho-mqtt 1.x/2.x
+        self.client = mqtt.Client()
         self.client.on_connect = self.on_connect
         self.client.on_message = self.on_message
         self.client.on_disconnect = self.on_disconnect
@@ -77,10 +74,16 @@ class MQTTIngestor:
         reason_code: mqtt.ReasonCodes,
         properties: Optional[mqtt.Properties],
     ) -> None:
-        if reason_code.is_failure:
-            LOGGER.error("event=mqtt.connect status=%s", reason_code)
+        rc_failed = False
+        try:
+            rc_failed = bool(getattr(reason_code, "is_failure", False))
+        except Exception:
+            rc_failed = reason_code != 0
+        rc_display = getattr(reason_code, "value", reason_code)
+        if rc_failed:
+            LOGGER.error("event=mqtt.connect status=%s", rc_display)
             return
-        LOGGER.info("event=mqtt.connected rc=%s", reason_code)
+        LOGGER.info("event=mqtt.connected rc=%s", rc_display)
         client.subscribe(self.topic, qos=0)
 
     def on_disconnect(
@@ -90,7 +93,8 @@ class MQTTIngestor:
         reason_code: mqtt.ReasonCodes,
         properties: Optional[mqtt.Properties],
     ) -> None:
-        LOGGER.warning("event=mqtt.disconnected rc=%s", reason_code)
+        rc_display = getattr(reason_code, "value", reason_code)
+        LOGGER.warning("event=mqtt.disconnected rc=%s", rc_display)
 
     def on_message(
         self,
